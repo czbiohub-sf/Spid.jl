@@ -26,6 +26,10 @@ end
 function check_samtools_version()
     open(`samtools --version`) do cmd
         version = match(r"samtools (\d+)\.(\d+)", readline(cmd))
+        # Consume remaining output to prevent broken pipe
+        while !eof(cmd)
+            readline(cmd)
+        end
         major = parse(Float64, version.captures[1])
         minor = parse(Float64, version.captures[2])
         min_major = 1
@@ -64,7 +68,7 @@ function pileup_consensus_fasta(pileup_stream, ref_fasta,
     end
 
     return [
-        FASTA.Record(name, LongCharSeq(join(seq)))
+        FASTA.Record(name, join(seq))
         for (name, seq) in consensus_seq_list
     ]
 end
@@ -91,7 +95,7 @@ function initialize_consensus_seq(ref_fasta)
     consensus_seq = []
     for record in ref_fasta
         name = FASTA.identifier(record)
-        seq = sequence(LongCharSeq, record)
+        seq = sequence(record)
         push!(consensus_seq, (name, ['N' for i in 1:length(seq)]))
     end
     return consensus_seq
