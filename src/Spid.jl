@@ -17,7 +17,7 @@ using ArgParse
 function read_fasta!(fasta, names, seqs)
     for record in FASTA.Reader(fasta)
         name = FASTA.identifier(record)
-        seq = String(sequence(LongCharSeq, record))
+        seq = String(sequence(record))
         push!(names, name)
         push!(seqs, seq)
     end
@@ -25,25 +25,27 @@ end
 
 function concat_fasta_contigs(fasta_path)
     open(fasta_path) do f
-        char_seq = Char[]
+        seq_parts = String[]
         stream = f
         if endswith(fasta_path, ".gz")
             stream = GzipDecompressorStream(f)
         end
         for record in FASTA.Reader(stream)
-            append!(char_seq, sequence(LongCharSeq, record))
+            push!(seq_parts, String(sequence(record)))
         end
-        return LongCharSeq(join(char_seq))
+        return join(seq_parts)
     end
 end
 
 function combine_sample_fastas(samples, in_fastas, out_fasta)
     # TODO check that fastas have same contig names and lengths
     open(out_fasta, "w") do f
-        w = FASTA.Writer(f)
         for (sample_name, sample_fasta) in zip(samples, in_fastas)
-            write(w, FASTA.Record(sample_name,
-                                  concat_fasta_contigs(sample_fasta)))
+            # Manually write FASTA format to avoid FASTA.Writer truncation bug
+            println(f, ">", sample_name)
+            sequence_data = concat_fasta_contigs(sample_fasta)
+            # Write entire sequence at once (no line wrapping for speed)
+            println(f, sequence_data)
         end
     end
 end
@@ -106,7 +108,7 @@ function merge_alignments(
     end
 
     if (length(core_seqs) == 0 ||
-        length(sequence(LongCharSeq, core_seqs[1])) == 0)
+        length(sequence(core_seqs[1])) == 0)
         @warn "Core genome appears to be empty; skipping core genome outputs."
         return
     end
